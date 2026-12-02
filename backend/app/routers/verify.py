@@ -2,7 +2,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from app.db import db
 from app.services import rotation as svc
-from app.services.common import row_dict
+from app.services.common import now_iso, row_dict
+from app.services.ver_merge import collapsed_versions, device_version_ledger
 
 router = APIRouter(tags=["核读廊"])
 
@@ -10,19 +11,12 @@ router = APIRouter(tags=["核读廊"])
 @router.get("/核读廊")
 def list_proj():
     with db() as conn:
-        from app.services.ver_merge import versions_for_device
-        rows = [row_dict(r) for r in conn.execute(
+        # 先把同设备同版本的多行冲突落成「版本」投影（与 /轮换口 同一扫描），
+        # 再读廊面：廊上的版本数必须能和匣里逐行对上，冲突不得被一个干净数字盖掉。
+        collapsed_versions(conn)
+        return [row_dict(r) for r in conn.execute(
             "SELECT * FROM verify_proj ORDER BY id DESC LIMIT 80"
         ).fetchall()]
-        for device in conn.execute("SELECT id FROM devices").fetchall():
-            vers = versions_for_device(conn, device["id"])
-            if len(vers) >= 2 and vers[0]["token_ver"] == vers[-1]["token_ver"]:
-                rows.insert(0, {
-                    "kind": "版本",
-                    "ref_id": device["id"],
-                    "projection": f"版本{vers[-1]['token_ver']}·行" + ",".join(str(v["id"]) for v in vers),
-                })
-        return rows
 
 
 @router.get("/核读廊/轮换行")
@@ -35,6 +29,22 @@ def rotate_proj():
                 "SELECT * FROM verify_proj WHERE kind IN ('轮换','回退') ORDER BY id DESC LIMIT 80"
             ).fetchall()
         ]
+
+
+@router.get("/核读廊/版本钉选")
+def version_pin_ledger(device_id: int | None = None):
+    """版本对拍底账：匣里两行版本、廊上投影、握手回执三处对同一行。
+
+    返回每台设备的逐行版本与同号冲突；``全部唯一=true`` 表示每台设备
+    一个版本号都只指向一行。可带 ?device_id= 只看一台。
+    """
+    with db() as conn:
+        ledger = device_version_ledger(conn, device_id)
+        return {
+            "设备": ledger,
+            "全部唯一": all(item["一号一行"] for item in ledger),
+            "读时": now_iso(),
+        }
 
 
 @router.get("/核读廊/摘要")

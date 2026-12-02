@@ -72,6 +72,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
           result TEXT NOT NULL,
           at TEXT NOT NULL,
           detail TEXT,
+          token_ver INTEGER,
+          cred_id INTEGER,
           FOREIGN KEY(session_id) REFERENCES join_sessions(id)
         );
         CREATE TABLE IF NOT EXISTS rollback_marks (
@@ -127,3 +129,6 @@ def init_schema(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "rollback_marks", "rotate_job_id", "rotate_job_id INTEGER")
     _add_column_if_missing(conn, "rotate_jobs", "grace_minutes", "grace_minutes INTEGER NOT NULL DEFAULT 60")
     _add_column_if_missing(conn, "rotate_jobs", "policy", "policy TEXT")
+    # 握手步版本钉选：回执快照本步命中的版本号与凭证行（历史步不随轮换改写）
+    _add_column_if_missing(conn, "handshake_steps", "token_ver", "token_ver INTEGER")
+    _add_column_if_missing(conn, "handshake_steps", "cred_id", "cred_id INTEGER")

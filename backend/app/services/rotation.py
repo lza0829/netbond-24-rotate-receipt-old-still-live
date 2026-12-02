@@ -127,8 +127,9 @@ def commit_rotate(conn: sqlite3.Connection, job_id: int) -> dict:
         "UPDATE credentials SET status=? WHERE id=?",
         (CRED_VALID, new_id),
     )
-    from app.services.ver_merge import normalize_token_ver
-    normalize_token_ver(conn, old_id, new_id)
+    from app.services.ver_merge import pin_rotation_versions
+    # 版本钉选：旧行保留改写前版本、新行带插入时版本，绝不回抄成同一个数
+    pin_rotation_versions(conn, job_id, old_id, new_id)
 
     if old_id is not None:
         if policy == POLICY_REVOKE:
